@@ -1,0 +1,352 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -------------------------------------------------
+// ENUMS
+// -------------------------------------------------
+enum Role {
+  USER
+  ADMIN
+}
+
+enum PlanType {
+  FREE
+  PROFESSIONAL
+  BUSINESS
+}
+
+enum PaymentMethod {
+  CARD
+  MOMO
+}
+
+enum LogType {
+  API
+  SMTP
+  SYSTEM
+  SECURITY
+}
+
+enum ContactStatus {
+  PENDING
+  REPLIED
+  RESOLVED
+}
+
+enum EmailType {
+  OTP
+  PASSWORD_RESET
+  WELCOME
+  NOTIFICATION
+  OTHER
+}
+
+// -------------------------------------------------
+// MODELS
+// -------------------------------------------------
+
+model User {
+  id       String  @id @default(cuid())
+  name     String
+  email    String  @unique
+  password String
+  role     Role    @default(USER)
+  planId   String?
+  plan     Plan?   @relation(fields: [planId], references: [id])
+
+  // Subscription fields
+  subscriptionId       String?
+  subscriptionStart    DateTime?
+  subscriptionEnd      DateTime?
+  isSubscriptionActive Boolean @default(true)
+
+  profileImage String?
+  bio          String?
+  phoneNumber  String?
+  lastLogin    DateTime?
+  isVerified   Boolean   @default(false)
+
+  resetOtp        String?
+  resetOtpExpires DateTime?
+
+  smtpConfigs SMTPConfig[]
+  templates   Template[]
+  apiKeys     APIKey[]
+  payments    Payment[]
+  logs        SystemLog[]
+  contacts    Contact[]
+  emailLogs   EmailLog[]
+  posts       Post[]
+  comments    Comment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Plan {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  type           PlanType @default(FREE)
+  emailLimit     Int
+  templatesLimit Int
+  smtpLimit      Int
+  price          Float    @default(0)
+
+  // 🆕 Discount Fields
+  discountPercent Float?      @default(0)  // e.g., 50 means 50% off
+  discountStart   DateTime?                // Optional start time
+  discountEnd     DateTime?                // Optional end time
+  isDiscountActive Boolean     @default(false) // Toggle manually or auto-check
+
+  users    User[]
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Template {
+  id         String    @id @default(cuid())
+  name       String
+  category   String?
+  subject    String
+  designJson Json
+  html       String
+  variables  String[]
+  previewUrl String?
+  testSentAt DateTime?
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  versions  TemplateVersion[]
+  emailLogs EmailLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SMTPConfig {
+  id          String     @id @default(cuid())
+  name        String
+  host        String
+  port        Int
+  email       String
+  appPassword String
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  apiKeys     APIKey[]
+  emailLogs   EmailLog[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model APIKey {
+  id        String     @id @default(cuid())
+  name      String
+  key       String     @unique
+  smtpId    String
+  smtp      SMTPConfig @relation(fields: [smtpId], references: [id])
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailLogs EmailLog[]
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model EmailLog {
+  id         String @id @default(cuid())
+  userId     String
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  apiKeyId String
+  apiKey   APIKey @relation(fields: [apiKeyId], references: [id])
+
+  smtpId String
+  smtp   SMTPConfig @relation(fields: [smtpId], references: [id])
+
+  templateId String?
+  template   Template? @relation(fields: [templateId], references: [id])
+
+  recipient String
+  subject   String?
+  type      EmailType @default(OTHER)
+  status    String    @default("SENT")
+  error     String?
+
+  sentAt DateTime @default(now())
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId        String?
+  plan          Plan?         @relation(fields: [planId], references: [id])
+  amount        Float
+  method        PaymentMethod
+  transactionId String        @unique
+  status        String        @default("SUCCESS")
+
+  subscriptionId String?
+  isSubscription Boolean @default(false)
+
+  createdAt     DateTime @default(now())
+}
+
+model SystemLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      LogType
+  action    String
+  details   String
+  createdAt DateTime @default(now())
+}
+
+model Contact {
+  id        String        @id @default(cuid())
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  email     String
+  subject   String?
+  message   String
+  status    ContactStatus @default(PENDING)
+  reply     String?
+  repliedBy String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model Setting {
+  id              String   @id @default(cuid())
+  systemEmail     String   @unique
+  defaultSMTPHost String?
+  defaultSMTPPort Int?
+  maintenanceMode Boolean  @default(false)
+  maintenanceMsg  String?
+  enforce2FA      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model TemplateVersion {
+  id         String   @id @default(cuid())
+  templateId String
+  template   Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  designJson Json
+  html       String
+  createdAt  DateTime @default(now())
+}
+
+// -------------------------------------------------
+// BLOG MODELS
+// -------------------------------------------------
+
+enum PostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  posts       Post[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  posts     PostTag[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Post {
+  id          String     @id @default(cuid())
+  title       String
+  slug        String     @unique
+  content     String
+  excerpt     String?
+  coverImage  String?
+  videoUrl    String?
+  videoEmbed  String?
+  status      PostStatus @default(DRAFT)
+  authorId    String
+  author      User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    Category?  @relation(fields: [categoryId], references: [id])
+  tags        PostTag[]
+  comments    Comment[]
+  publishedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model PostTag {
+  id     String @id @default(cuid())
+  postId String
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tagId  String
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, tagId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// -------------------------------------------------
+// BANNER MODEL
+// -------------------------------------------------
+
+model Banner {
+  id             String   @id @default(cuid())
+  title          String
+  description    String?
+  imageUrl       String?
+  titleColor     String?  @default("#ffffff")
+  descColor      String?  @default("#ffffff")
+  titleFont      String?  @default("Inter")
+  descFont       String?  @default("Inter")
+  titleFontSize  String?  @default("2.5rem")
+  descFontSize   String?  @default("1.2rem")
+  countdownColor String?  @default("#ffffff")
+  startDate      DateTime
+  endDate        DateTime
+  isActive       Boolean  @default(true)
+
+  // Button fields
+  buttonText     String?
+  buttonLink     String?
+  buttonColor    String?  @default("#007bff")
+  buttonTextColor String? @default("#ffffff")
+  buttonFont     String?  @default("Inter")
+  buttonFontSize String?  @default("1rem")
+  buttonBorderRadius String? @default("0.5rem")
+  buttonPadding  String?  @default("0.75rem 1.5rem")
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}

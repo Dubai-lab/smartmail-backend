@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartMail Integration Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input, textarea {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .response {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            font-family: monospace;
+        }
+        .success {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        .error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .loading {
+            background-color: #fff3cd;
+            border: 1px solid #ffeaa7;
+            color: #856404;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SmartMail Integration Test</h1>
+        <p>Test sending OTP emails using your SmartMail backend API.</p>
+
+        <form id="mailForm">
+            <div class="form-group">
+                <label for="apiKey">API Key:</label>
+                <input type="text" id="apiKey" placeholder="Enter your API key" required>
+            </div>
+
+            <div class="form-group">
+                <label for="templateId">Template ID:</label>
+                <input type="text" id="templateId" placeholder="Enter template ID" required>
+            </div>
+
+            <div class="form-group">
+                <label for="recipient">Recipient Email:</label>
+                <input type="email" id="recipient" placeholder="user@example.com" required>
+            </div>
+
+            <div class="form-group">
+                <label for="otp">OTP Code (leave empty for auto-generation):</label>
+                <input type="text" id="otp" placeholder="123456">
+            </div>
+
+            <button type="submit" id="sendBtn">Send OTP Email</button>
+        </form>
+
+        <div id="response" class="response" style="display: none;"></div>
+    </div>
+
+    <script>
+        const form = document.getElementById('mailForm');
+        const responseDiv = document.getElementById('response');
+        const sendBtn = document.getElementById('sendBtn');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const templateId = document.getElementById('templateId').value.trim();
+            const recipient = document.getElementById('recipient').value.trim();
+            const otp = document.getElementById('otp').value.trim();
+
+            if (!apiKey || !templateId || !recipient) {
+                showResponse('Please fill in all required fields.', 'error');
+                return;
+            }
+
+            sendBtn.disabled = true;
+            sendBtn.textContent = 'Sending...';
+
+            try {
+                // Create payload without variables if OTP is empty
+                let payload = {
+                    apiKey,
+                    templateId,
+                    recipient
+                };
+
+                // Only add variables if OTP is provided
+                if (otp) {
+                    payload.variables = { OTP: otp };
+                }
+
+                console.log('Sending payload:', payload);
+
+                const response = await fetch('http://localhost:5000/mail/send', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    let message = `Success!\n\n${JSON.stringify(data, null, 2)}`;
+                    if (data.generatedOTP) {
+                        message += `\n\nGenerated OTP: ${data.generatedOTP}`;
+                    }
+                    showResponse(message, 'success');
+                } else {
+                    showResponse(`Error: ${data.message || 'Unknown error'}\n\n${JSON.stringify(data, null, 2)}`, 'error');
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                showResponse(`Network Error: ${error.message}`, 'error');
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.textContent = 'Send OTP Email';
+            }
+        });
+
+        function showResponse(message, type) {
+            responseDiv.textContent = message;
+            responseDiv.className = `response ${type}`;
+            responseDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
